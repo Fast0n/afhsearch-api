@@ -1,209 +1,96 @@
 const express = require("express");
 const cheerio = require("cheerio");
-var request = require("request");
-const app = express();
 
-app.get("/", function(req, res) {
-  if (req.query.search == undefined && req.query.type == undefined) {
-    var warning = {
-      STATUS: "1",
-      CODE: "200",
-      MESSAGE: "For help, go here -> https://github.com/Fast0n/afhsearch-api",
-      DATA: [],
-      TOTALS: []
-    };
-    res.json(warning);
+const app = express();
+const PORT = process.env.PORT || 3000;
+const BASE_URL = "https://androidfilehost.com";
+const TYPES = ["files", "devices", "developers"];
+
+const HELP = {
+  STATUS: "1",
+  CODE: "200",
+  MESSAGE: "For help, go here -> https://github.com/Fast0n/afhsearch-api",
+  DATA: [],
+  TOTALS: []
+};
+
+const HEADERS = {
+  accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "user-agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+};
+
+const text = (el) => el.text().trim();
+
+// Ogni parser restituisce un array di oggetti (prima devices/developers
+// restituivano array vuoti perché le proprietà erano messe su degli array)
+function parseFiles($) {
+  const list = $("section.search-files ul.list-group");
+  const links = list.find("h3 a");
+  // download, dimensione e data arrivano in sequenza, tre valori per file
+  const attrs = list
+    .find("div.row div.file-attr span.file-attr-value")
+    .map((_, el) => ($(el).html() || "").split("<br>")[0].trim())
+    .get();
+  return links
+    .map((i, el) => ({
+      name: text($(el)),
+      url: BASE_URL + $(el).attr("href"),
+      ndownload: attrs[i * 3] || "",
+      size: attrs[i * 3 + 1] || "",
+      upload_date: attrs[i * 3 + 2] || ""
+    }))
+    .get();
+}
+
+function parseDevices($) {
+  const names = $("section.search-devices div div h4").map((_, el) => text($(el))).get();
+  const codenames = $("section.search-devices div div h6").map((_, el) => text($(el))).get();
+  const urls = $("section.search-devices div div p a").map((_, el) => $(el).attr("href")).get();
+  return names.map((name, i) => ({
+    name,
+    codename: codenames[i] || "",
+    url: BASE_URL + (urls[i] || "")
+  }));
+}
+
+function parseDevelopers($) {
+  return $("section.search-developers div div h4 a")
+    .map((_, el) => ({ name: text($(el)), url: BASE_URL + $(el).attr("href") }))
+    .get();
+}
+
+const PARSERS = { files: parseFiles, devices: parseDevices, developers: parseDevelopers };
+
+app.get("/", async (req, res) => {
+  const search = req.query.search;
+  const type = String(req.query.type || "").toLowerCase();
+
+  if (!search || !TYPES.includes(type)) {
+    return res.json(HELP);
   }
 
-  if (req.query.search != undefined && req.query.type != undefined) {
-    var s = req.query.search;
-    var type = req.query.type;
+  const url = new URL(BASE_URL + "/");
+  url.searchParams.set("w", "search");
+  url.searchParams.set("s", search);
+  url.searchParams.set("type", type);
 
-    var JSONformData = {
-      w: "search",
-      s: s,
-      type: type
-    };
-
-    var headers = {
-      accept:
-        "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3",
-      "user-agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/74.0.3729.131 Safari/537.36"
-    };
-
-    var options = {
-      uri: "https://androidfilehost.com/?w=search&s=" + s + "&type=" + type,
-      method: "GET",
-      json: true,
-      form: JSONformData
-    };
-    var array = [];
-    var array1 = [];
-    var array2 = [];
-    var array3 = [];
-
-    var date = [];
-    var download = [];
-    var size = [];
-    var data_store = [];
-
-    request(options, function(error, response, body) {
-      if (!error && response.statusCode == 200) {
-        const $ = cheerio.load(body);
-
-        if (type == "files") {
-          var results = $("section.search-files");
-          if ("" + results == "") {
-            res.json(warning);
-          } else {
-            results.each(function(i, result) {
-              // crea la lista
-              var lista = $(result)
-                .find("ul.list-group")
-                .html();
-
-              $(lista)
-                .find("div")
-                .each(function(index, element) {
-                  array = array.concat([$(element).html()]);
-                });
-
-              // name files
-              $(lista)
-                .find("h3")
-                .find("a")
-                .each(function(index, element) {
-                  array1 = array1.concat([$(element).html()]);
-                });
-
-              // url files
-              $(lista)
-                .find("h3")
-                .find("a")
-                .each(function(index, element) {
-                  array2 = array2.concat([$(element).attr("href")]);
-                });
-
-              // details files
-              $(lista)
-                .find("div.row")
-                .find("div.file-attr")
-                .find("span.file-attr-value")
-                .each(function(index, element) {
-                  array3 = array3.concat([$(element).html()]);
-                });
-
-              // show number of download
-              for (var i = 0; i < array3.length; i++) {
-                download += array3[i].split("<br>")[0] + "&";
-                size += array3[i + 1].split("<br>")[0] + "&";
-                date += array3[i + 2].split("<br>")[0] + "&";
-                i = i + 2;
-              }
-
-              for (var i = 0; i < array1.length; i++) {
-                data_store[i] = {};
-                data_store[i]["name"] = array1[i];
-                data_store[i]["url"] =
-                  "https://androidfilehost.com" + array2[i];
-                data_store[i]["ndownload"] = download.split("&")[i];
-                data_store[i]["size"] = size.split("&")[i];
-                data_store[i]["upload_date"] = date.split("&")[i];
-              }
-
-              res.send(data_store);
-            });
-          }
-        }
-
-        if (type == "devices") {
-          var results = $("section.search-devices");
-          if ("" + results == "") {
-            res.json(warning);
-          } else {
-            results.each(function(i, result) {
-              // name devices
-              $(results)
-                .find("div")
-                .find("div")
-                .find("h4")
-                .each(function(index, element) {
-                  array = array.concat([$(element).html()]);
-                });
-
-              // codaname devices
-              $(results)
-                .find("div")
-                .find("div")
-                .find("h6")
-                .each(function(index, element) {
-                  array1 = array1.concat([$(element).html()]);
-                });
-
-              // url devices
-              $(results)
-                .find("div")
-                .find("div")
-                .find("p")
-                .find("a")
-                .each(function(index, element) {
-                  array2 = array2.concat([$(element).attr("href")]);
-                });
-
-              // show date
-              for (var i = 0; i < array.length; i++) {
-                data_store[i] = [];
-                data_store[i]["name"] = array[i];
-                data_store[i]["codename"] = array1[i];
-                data_store[i]["url"] =
-                  "https://androidfilehost.com" + array2[i];
-              }
-              res.send(data_store);
-            });
-          }
-        }
-        if (type == "developers") {
-          var results = $("section.search-developers");
-          if ("" + results == "") {
-            res.send("[]");
-          } else {
-            results.each(function(i, result) {
-              // name devices
-              $(results)
-                .find("div")
-                .find("div")
-                .find("h4")
-                .find("a")
-                .each(function(index, element) {
-                  array = array.concat([$(element).html()]);
-                });
-
-              // url devices
-              $(results)
-                .find("div")
-                .find("div")
-                .find("h4")
-                .find("a")
-                .each(function(index, element) {
-                  array1 = array1.concat([$(element).attr("href")]);
-                });
-
-              // show date
-              for (var i = 0; i < array1.length; i++) {
-                data_store[i] = [];
-                data_store[i]["name"] = array[i];
-                data_store[i]["url"] =
-                  "https://androidfilehost.com" + array1[i];
-              }
-              res.send(data_store);
-            });
-          }
-        }
-      }
-    });
+  try {
+    const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(20000) });
+    if (!response.ok) {
+      return res.status(502).json({ error: `Android File Host HTTP ${response.status}` });
+    }
+    const $ = cheerio.load(await response.text());
+    res.json(PARSERS[type]($));
+  } catch (err) {
+    console.error(err);
+    res.status(502).json({ error: "Android File Host non raggiungibile" });
   }
 });
 
-exports = module.exports = app;
-const server = app.listen(3000, function() {});
+module.exports = app;
+module.exports._parsers = PARSERS;
+
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`afhsearch-api in ascolto sulla porta ${PORT}`));
+}

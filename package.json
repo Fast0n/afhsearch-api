@@ -1,25 +1,26 @@
 {
   "name": "afhsearch-api",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "description": "API for the site Androidfilehost.com",
+  "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node test.js"
   },
   "dependencies": {
-    "express": "^4.17.1",
-    "request": "^2.88.2",
-    "cheerio": "^0.22.0"
+    "cheerio": "^1.0.0",
+    "express": "^4.21.0"
   },
   "engines": {
-    "node": "9.x"
+    "node": ">=18"
   },
   "repository": {
-    "url": "github.com/fast0n/afhsearch-api"
+    "url": "https://github.com/Fast0n/afhsearch-api"
   },
   "license": "MIT",
   "keywords": [
     "node",
-    "glitch",
-    "express"
+    "express",
+    "androidfilehost"
   ]
 }
